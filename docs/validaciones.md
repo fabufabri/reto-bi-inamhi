@@ -1,8 +1,11 @@
 # Validación del proyecto BI: ETL al dashboard decisional
 
 **Proyecto:** `proyecto_etl_dashboard`
+
 **Base de datos:** `etl_lluvias`
+
 **Fecha de validación:** 1 de diciembre de 2026
+
 **Entorno:** Docker Compose, PostgreSQL 16, FastAPI y React
 
 ## 1. Objetivo
