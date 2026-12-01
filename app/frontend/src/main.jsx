@@ -10,7 +10,7 @@ function App(){
  const [page,setPage]=useState('overview'),[scenario,setScenario]=useState('BASE'),[province,setProvince]=useState(''),[classification,setClassification]=useState(''),[locality,setLocality]=useState('');
  const [data,setData]=useState(null),[filters,setFilters]=useState({provincias:[],localidades:[]}),[scenarios,setScenarios]=useState([]),[comparison,setComparison]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[updated,setUpdated]=useState('');
  const [params,setParams]=useState({corte_1:10,corte_2:30,corte_3:60,ipm_media:3,ipm_alta:5,alerta_extrema_puntos:4}),[simulation,setSimulation]=useState(null),[simLoading,setSimLoading]=useState(false);
- const qs=new URLSearchParams({escenario:scenario,...(province?{provincia:province}:{}),...(classification?{clasificacion:classification}:{}),...(locality?{localidad}: {})});
+ const qs=new URLSearchParams({escenario:scenario,...(province?{provincia:province}:{}),...(classification?{clasificacion:classification}:{}),...(locality?{localidad:locality}: {})});
  async function load(){setLoading(true);setError('');try{const [d,f,s,c]=await Promise.all([fetch(`${API}/dashboard?${qs}`).then(r=>{if(!r.ok)throw Error('No se pudo cargar el dashboard. Comprueba PostgreSQL y que el ETL haya cargado los escenarios.');return r.json()}),fetch(`${API}/filters`).then(r=>r.json()),fetch(`${API}/scenarios`).then(r=>r.json()),fetch(`${API}/compare`).then(r=>r.json())]);setData(d);setFilters(f);setScenarios(s);setComparison(c);setUpdated(new Date().toLocaleString('es-EC'));}catch(e){setError(e.message)}finally{setLoading(false)}}
  useEffect(()=>{load()},[scenario,province,classification,locality]);
  const k=data?.kpis||{};const ranking=data?.ranking||[];
