@@ -1,6 +1,6 @@
 # Resultados de ejecución del ETL
 
-Se ejecutó el notebook `Proyecto_ETL_INAMHI.ipynb` con `FORZAR_DESCARGA=False` y las copias locales incluidas en el proyecto. La ejecución completa finalizó correctamente y las aserciones de los dos escenarios de prueba pasaron. Esta ejecución se realizó sin `DATABASE_URL`; por tanto, valida la lógica ETL en memoria, pero no demuestra todavía la persistencia en PostgreSQL ni el funcionamiento end-to-end de la API.
+Se ejecutó el notebook `Proyecto_ETL_INAMHI.ipynb` con `FORZAR_DESCARGA=False` y las copias locales incluidas en el proyecto. La ejecución completa finalizó correctamente y las aserciones de los dos escenarios de prueba pasaron. Esta ejecución del notebook se realizó sin `DATABASE_URL`, por lo que sus resultados validan la lógica ETL en memoria. Posteriormente, la integración de los datos con PostgreSQL y la API se comprobó en el entorno Docker independiente mediante consultas, pruebas de endpoints y revisión del dashboard.
 
 ## Controles de extracción e integración
 
@@ -42,9 +42,20 @@ Se ejecutó el notebook `Proyecto_ETL_INAMHI.ipynb` con `FORZAR_DESCARGA=False` 
 - **Sensibilidad de corte_2 30→40 mm:** 2 de 12 localidades cambian IPM, clase o posición; el Top 5 no cambia.
 - **Sensibilidad de ipm_alta 5→6:** la cantidad clasificada ALTA baja de 7 a 2.
 
-## Pendiente de confirmar
+## Validación posterior de la integración
 
-1. Ejecutar el notebook con `DATABASE_URL` configurada para cargar los tres escenarios en `fact_prioridad_lluvias`.
-2. Comprobar `/api/health`, `/api/scenarios` y `/api/dashboard` con PostgreSQL real.
-3. Comparar los KPI del dashboard con `database/validaciones.sql`.
-4. Guardar capturas de la aplicación y evidencia de las consultas SQL.
+Después de la ejecución del notebook se comprobó la integración de los datos con PostgreSQL y la aplicación desplegada en Docker.
+
+| Control | Resultado de validación |
+|---|---|
+| Servicios Docker | `bi_db`, `bi_backend` y `bi_frontend` activos; PostgreSQL healthy |
+| API | `/api/health` respondió `status=ok` y base `etl_lluvias` |
+| Integridad | 12 registros y 12 localidades únicas por escenario; sin duplicados |
+| Dashboard BASE | KPI y ranking contrastados con PostgreSQL |
+| Filtro provincial | Guayas devuelve Durán y Guayaquil, coincidente con la consulta SQL |
+| Escenarios | Comparación de BASE, CAMBIO_LLUVIA y DUPLICADO_HTML comprobada en PostgreSQL |
+| Simulador | Casos de referencia y prueba adicional validados mediante API e interfaz |
+
+**Aclaración metodológica:** estas comprobaciones corresponden a etapas diferenciadas. La ejecución del notebook documenta la transformación ETL en memoria; las pruebas posteriores verifican los datos almacenados y su consumo por la API y el dashboard. No se afirma que la ejecución del notebook descrita anteriormente haya cargado directamente los datos en PostgreSQL.
+
+**Evidencias:** consultar `docs/validaciones.md` y el índice de capturas en `docs/evidencias/README.md`.

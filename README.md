@@ -28,6 +28,14 @@ La información meteorológica procedente de distintas fuentes requiere integrac
 - **Contenedores:** Docker y Docker Compose.
 - **Control de versiones:** Git y GitHub.
 
+### Justificación del stack tecnológico
+
+- **Conectividad:** FastAPI se integra con PostgreSQL mediante SQLAlchemy y psycopg. Las credenciales de conexión permanecen en el backend y no se exponen al navegador.
+- **Facilidad de desarrollo:** Python se reutiliza en el ETL y el backend; FastAPI genera documentación interactiva en `/docs`; Vite facilita el desarrollo y la recarga del frontend.
+- **Personalización:** React y Recharts permiten construir filtros, gráficos, tablas comparativas y un simulador de decisiones ajustados a la pregunta de negocio, sin depender de una plataforma BI cerrada.
+- **Mantenibilidad:** la solución separa frontend, API y persistencia. El dashboard consume una API y el análisis se organiza alrededor de la tabla `fact_prioridad_lluvias`, con una fila por localidad y escenario.
+- **Despliegue:** Docker Compose permite levantar los servicios con un comando y mantener una configuración reproducible para los modos independiente e integrado.
+
 ## 3. Arquitectura
 
 ```text
@@ -75,7 +83,26 @@ proyecto_etl_dashboard/
 │   ├── indicadores.md
 │   ├── resultados_etl.md
 │   ├── validaciones.md
-│   └── wireframe.svg
+│   ├── wireframe.svg
+│   └── evidencias/
+│       ├── README.md
+│       ├── 01_docker_ps.png
+│       ├── 02_health.png
+│       ├── 03_integridad_granularidad.png
+│       ├── 04_kpi_dashboard_base.png
+│       ├── 05_filtro_guayas_dashboard.png
+│       ├── 06_filtro_guayas_dashboard_detalle.png
+│       ├── 07_filtro_guayas_sql.png
+│       ├── 08_simulador_caso1_dashboard.png
+│       ├── 09_simulador_caso2_dashboard.png
+│       ├── 10_lluvia_maxima_analisis.png
+│       ├── 11_comparacion_escenarios_sql.png
+│       ├── 12_ranking_localidades_sql.png
+│       ├── 13_comparacion_duplicados_sql.png
+│       ├── 14_validacion_deduplicacion_etl.png
+│       ├── 15_comparacion_resultados_base_duplicado.png
+│       ├── 16_simulador_ipm_alta_6_validado.png
+│       └── 17_simulador_corte_1_5_validado.png
 ├── screenshots/
 │   ├── dashboard.png
 │   ├── analisis.png
@@ -111,7 +138,7 @@ En la ejecución documentada en este proyecto se almacenaron 12 localidades por 
 | DUPLICADO_HTML | 12 | 6 |
 | **Total** | **36** | |
 
-Los resultados fueron comprobados mediante consultas SQL y la API del proyecto.
+El notebook documenta la ejecución del ETL y sus pruebas de escenarios en memoria. Posteriormente, la carga de datos en PostgreSQL y el funcionamiento de la API se comprobaron mediante consultas SQL y endpoints de validación. Los resultados y el alcance de cada comprobación se detallan en [docs/resultados_etl.md](docs/resultados_etl.md) y [docs/validaciones.md](docs/validaciones.md).
 
 Consulta [docs/escenarios.md](docs/escenarios.md) para los detalles y limitaciones.
 
@@ -189,7 +216,7 @@ Los tres servicios deben aparecer activos. El servicio de PostgreSQL debe alcanz
 | API FastAPI | http://localhost:8002 |
 | Documentación de la API | http://localhost:8002/docs |
 | Verificación de conexión | http://localhost:8002/api/health |
-| PostgreSQL | localhost:5434 |
+| PostgreSQL (puerto publicado en el host) | localhost:5434 |
 
 #### Paso 5. Verificar los escenarios
 
@@ -235,7 +262,9 @@ Utiliza:
 
 Por tanto, esta configuración requiere que el proyecto ETL original esté levantado previamente y que la red y el contenedor PostgreSQL estén disponibles.
 
-En el equipo donde se desarrolló, PostgreSQL se encuentra expuesto en el puerto `5433`.
+En el modo de integración, el PostgreSQL del proyecto ETL está publicado en el host en el puerto `5433`. El backend BI no se conecta a `localhost:5433` desde el contenedor: utiliza el nombre del contenedor PostgreSQL (`etl_lluvias_db`) y el puerto interno `5432` a través de la red Docker compartida.
+
+En el modo independiente, el propio servicio PostgreSQL del archivo `docker-compose.standalone.yml` publica el puerto interno `5432` en el host como `5434` (`5434:5432`). Por eso los puertos host son distintos: `5433` corresponde al PostgreSQL del entorno ETL integrado y `5434` al PostgreSQL independiente.
 
 #### Configurar credenciales
 
@@ -289,7 +318,9 @@ Si el volumen ya existe, PostgreSQL no vuelve a ejecutar automáticamente los sc
 
 ### Inicialización manual
 
-En una instalación donde PostgreSQL ya está creado, se pueden ejecutar los scripts en este orden, sustituyendo los valores de conexión según corresponda:
+En el entorno de integración con el ETL, el puerto publicado en el host es `5433`. En el modo independiente, el puerto publicado en el host es `5434`. Utiliza el puerto que corresponda al entorno que se está ejecutando.
+
+Ejemplo para el modo de integración:
 
 ```bash
 psql -h localhost -p 5433 -U etl_user -d etl_lluvias -f database/schema.sql
@@ -297,7 +328,15 @@ psql -h localhost -p 5433 -U etl_user -d etl_lluvias -f database/datos.sql
 psql -h localhost -p 5433 -U etl_user -d etl_lluvias -f database/validaciones.sql
 ```
 
-Los comandos anteriores presuponen que PostgreSQL ya está creado, accesible y que el usuario tiene permisos.
+Ejemplo para el modo independiente, si se ejecutan los comandos desde el host:
+
+```bash
+psql -h localhost -p 5434 -U etl_user -d etl_lluvias -f database/schema.sql
+psql -h localhost -p 5434 -U etl_user -d etl_lluvias -f database/datos.sql
+psql -h localhost -p 5434 -U etl_user -d etl_lluvias -f database/validaciones.sql
+```
+
+Los comandos presuponen que PostgreSQL ya está creado, accesible y que el usuario tiene permisos. En el modo independiente, los scripts se ejecutan automáticamente al inicializar por primera vez el volumen; no es necesario volver a ejecutarlos si la base ya fue inicializada.
 
 ### Regenerar los resultados desde el ETL
 
@@ -342,14 +381,31 @@ Documentación interactiva:
 
 ![Simulador](screenshots/simulador.png)
 
-## 12. Documentación complementaria
+### Wireframe de la solución
+
+El siguiente wireframe presenta la organización conceptual de la interfaz antes de su implementación:
+
+![Wireframe del dashboard](docs/wireframe.svg)
+
+## Mejoras funcionales incorporadas
+
+- Simulador con validación Pydantic en la API y resumen calculado automáticamente: distribución por clasificación, localidades que entran/salen del Top 5 y localidades con cambios en IPM, clase o posición.
+- Comparación visual de IPM entre BASE y CAMBIO_LLUVIA.
+- Drill-down desde el gráfico de barras horizontales del ranking hacia el detalle de la localidad seleccionada (probado). Los gráficos de lluvia, dispersión y comparación de escenarios incluyen la misma interacción, sin prueba documentada.
+- Fecha de evaluación leída desde PostgreSQL (`fecha_evaluacion`), diferenciada de la hora de consulta.
+- Scripts SQL sin directivas de restricción propias de dumps de `pg_dump`.
+
+Las mejoras funcionales fueron reconstruidas y probadas en el entorno Docker. Se validaron los resultados del simulador mediante pruebas de API e interfaz, así como el acceso al detalle de localidades desde el gráfico de barras horizontales.
+
+## 12. Validaciones y evidencias
 
 - [Diseño, audiencia y arquitectura](docs/diseno.md)
 - [Diccionario de indicadores KPI](docs/indicadores.md)
 - [Definición y comparación de escenarios](docs/escenarios.md)
 - [Resultados del proceso ETL](docs/resultados_etl.md)
-- [Plan de validaciones](docs/validaciones.md)
+- [Validaciones y resultados](docs/validaciones.md)
 - [Consultas SQL de validación](database/validaciones.sql)
+- [Carpeta de evidencias](docs/evidencias/)
 - [Hallazgos y recomendaciones](docs/hallazgos.md)
 - [Wireframe](docs/wireframe.svg)
 
@@ -363,9 +419,9 @@ El repositorio es público y contiene el código de la aplicación, scripts SQL,
 
 ## 14. Video demostrativo
 
-**Pendiente de publicación:** agregar aquí el enlace público al video de demostración una vez grabado y subido.
+https://drive.google.com/file/d/1EV_0aaW5PS7hPcbDvoJnkh5bKfj3Fcwx/view?usp=sharing
 
-El video deberá mostrar el funcionamiento del dashboard, los filtros, la comparación de escenarios, el simulador y los principales resultados analíticos.
+El video muestra el funcionamiento del dashboard, los filtros, la comparación de escenarios, el simulador y los principales resultados analíticos.
 
 ## 15. Limitaciones
 

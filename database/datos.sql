@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict asag6ffbOM7q9V4gNG31nc5YkscgdDcjcIgf5LyG1IOkNDmvumoosrFSiF52VpQ
 
 -- Dumped from database version 16.16 (Debian 16.16-1.pgdg13+1)
 -- Dumped by pg_dump version 16.16 (Debian 16.16-1.pgdg13+1)
@@ -63,6 +62,3 @@ INSERT INTO public.fact_prioridad_lluvias (escenario_id, localidad_id, localidad
 --
 -- PostgreSQL database dump complete
 --
-
-\unrestrict asag6ffbOM7q9V4gNG31nc5YkscgdDcjcIgf5LyG1IOkNDmvumoosrFSiF52VpQ
-

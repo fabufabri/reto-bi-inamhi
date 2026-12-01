@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict v6hPxSudYcFKXnANx6X48afxAcBWGGpul2CEmqkMLAtLdxVRT3QA4nJhBLlNG7H
 
 -- Dumped from database version 16.16 (Debian 16.16-1.pgdg13+1)
 -- Dumped by pg_dump version 16.16 (Debian 16.16-1.pgdg13+1)
@@ -54,6 +53,3 @@ ALTER TABLE ONLY public.fact_prioridad_lluvias
 --
 -- PostgreSQL database dump complete
 --
-
-\unrestrict v6hPxSudYcFKXnANx6X48afxAcBWGGpul2CEmqkMLAtLdxVRT3QA4nJhBLlNG7H
-

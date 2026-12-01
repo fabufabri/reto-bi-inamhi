@@ -1,7 +1,8 @@
 import os
 from datetime import datetime, timezone
-from typing import Optional
-from fastapi import FastAPI, HTTPException, Query
+from typing import Optional, Literal
+from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -58,37 +59,87 @@ def dashboard(escenario: str = 'BASE', provincia: Optional[str] = None, clasific
 def compare():
     return query_rows('''SELECT b.localidad_id, b.localidad, b.provincia, b.lluvia_24h_mm AS lluvia_base, c.lluvia_24h_mm AS lluvia_cambio, b.ipm AS ipm_base, c.ipm AS ipm_cambio, b.clasificacion AS clase_base, c.clasificacion AS clase_cambio, b.posicion AS posicion_base, c.posicion AS posicion_cambio, d.ipm AS ipm_duplicado, d.posicion AS posicion_duplicado, CASE WHEN b.ipm=d.ipm AND b.posicion=d.posicion AND b.clasificacion=d.clasificacion THEN 'SIN_CAMBIO' ELSE 'DIFERENCIA' END AS resultado_duplicado, CASE WHEN b.posicion<=5 AND c.posicion>5 THEN 'SALE_DEL_TOP' WHEN b.posicion>5 AND c.posicion<=5 THEN 'ENTRA_AL_TOP' WHEN b.posicion<>c.posicion THEN 'CAMBIA_POSICION' WHEN b.ipm<>c.ipm THEN 'CAMBIA_IPM' ELSE 'SIN_CAMBIO' END AS efecto_cambio FROM fact_prioridad_lluvias b JOIN fact_prioridad_lluvias c USING(localidad_id) JOIN fact_prioridad_lluvias d USING(localidad_id) WHERE b.escenario_id='BASE' AND c.escenario_id='CAMBIO_LLUVIA' AND d.escenario_id='DUPLICADO_HTML' ORDER BY c.posicion''')
 
+class SimulationRequest(BaseModel):
+    escenario: Literal['BASE', 'CAMBIO_LLUVIA', 'DUPLICADO_HTML'] = 'BASE'
+    corte_1: float = Field(default=10.0, gt=0, le=100)
+    corte_2: float = Field(default=30.0, gt=0, le=100)
+    corte_3: float = Field(default=60.0, gt=0, le=200)
+    ipm_media: int = Field(default=3, ge=1, le=9)
+    ipm_alta: int = Field(default=5, ge=2, le=10)
+    alerta_extrema_puntos: int = Field(default=4, ge=1, le=7)
+
+
 @app.post('/api/simulate')
-def simulate(payload: dict):
-    scenario = payload.get('escenario', 'BASE')
-    c1, c2, c3 = [float(payload.get(k, BASE_PARAMS[k])) for k in ('corte_1','corte_2','corte_3')]
-    ipm_media = int(payload.get('ipm_media', BASE_PARAMS['ipm_media']))
-    ipm_alta = int(payload.get('ipm_alta', BASE_PARAMS['ipm_alta']))
-    extreme = int(payload.get('alerta_extrema_puntos', BASE_PARAMS['alerta_extrema_puntos']))
-    if not (0 < c1 < c2 < c3) or not (1 <= ipm_media < ipm_alta <= 10) or not (1 <= extreme <= 7):
-        raise HTTPException(422, 'Parámetros inválidos: exige 0<corte_1<corte_2<corte_3, umbrales IPM crecientes y puntos de alerta entre 1 y 7.')
-    rows = query_rows('SELECT localidad_id, localidad, provincia, lluvia_24h_mm, pts_alerta, ipm, clasificacion, posicion FROM fact_prioridad_lluvias WHERE escenario_id=:s ORDER BY posicion', {'s':scenario})
-    if not rows: raise HTTPException(404, f'No existen datos para el escenario {scenario}. Ejecuta primero el notebook ETL.')
-    original = []
+def simulate(payload: SimulationRequest):
+    if not (payload.corte_1 < payload.corte_2 < payload.corte_3):
+        raise HTTPException(422, 'Los cortes de lluvia deben cumplir: corte_1 < corte_2 < corte_3.')
+    if payload.ipm_media >= payload.ipm_alta:
+        raise HTTPException(422, 'El umbral IPM medio debe ser menor que el umbral IPM alto.')
+
+    scenario = payload.escenario
+    rows = query_rows("""SELECT localidad_id, localidad, provincia, fecha_evaluacion,
+        lluvia_24h_mm, pts_alerta, ipm, clasificacion, posicion
+        FROM fact_prioridad_lluvias WHERE escenario_id=:s ORDER BY posicion""", {'s': scenario})
+    if not rows:
+        raise HTTPException(404, f'No existen datos para el escenario {scenario}. Ejecuta primero el notebook ETL.')
+
+    original_by_id = {r['localidad_id']: r for r in rows}
     simulated = []
     for r in rows:
-        original.append(r)
         rain = float(r['lluvia_24h_mm'] or 0)
-        p_rain = 0 if rain <= c1 else 1 if rain <= c2 else 2 if rain <= c3 else 3
-        alert = int(r['pts_alerta'] or 0)
-        # Mantiene los niveles menores/moderados/severos y permite parametrizar la contribución extrema.
-        if alert >= 4: alert = extreme
-        ipm = p_rain + alert
-        cls = 'ALTA' if ipm >= ipm_alta else 'MEDIA' if ipm >= ipm_media else 'BAJA'
-        simulated.append({**r, 'pts_lluvia_simulado':p_rain, 'pts_alerta_simulado':alert, 'ipm_simulado':ipm, 'clasificacion_simulada':cls})
-    simulated.sort(key=lambda x:(-x['ipm_simulado'],-float(x['lluvia_24h_mm'] or 0),x['localidad_id']))
-    for i,r in enumerate(simulated,1): r['posicion_simulada']=i
-    by_id={r['localidad_id']:r for r in simulated}
-    original_top={r['localidad_id'] for r in sorted(original,key=lambda x:x['posicion'])[:5]}
-    simulated_top={r['localidad_id'] for r in simulated[:5]}
-    for r in simulated:
-        r['efecto_top']='ENTRA_AL_TOP' if r['localidad_id'] in simulated_top-original_top else 'SALE_DEL_TOP' if r['localidad_id'] in original_top-simulated_top else 'SE_MANTIENE' if r['localidad_id'] in original_top else 'FUERA_DEL_TOP'
-    return {'scenario':scenario,'parameters':{'corte_1':c1,'corte_2':c2,'corte_3':c3,'ipm_media':ipm_media,'ipm_alta':ipm_alta,'alerta_extrema_puntos':extreme},'original_count':len(original_top),'simulated_count':len(simulated_top),'changed_count':sum(a['ipm']!=by_id[a['localidad_id']]['ipm_simulado'] or a['clasificacion']!=by_id[a['localidad_id']]['clasificacion_simulada'] for a in original),'rows':simulated}
+        rain_points = 0 if rain <= payload.corte_1 else 1 if rain <= payload.corte_2 else 2 if rain <= payload.corte_3 else 3
+        alert_points = int(r['pts_alerta'] or 0)
+        if alert_points >= 4:
+            alert_points = payload.alerta_extrema_puntos
+        ipm = rain_points + alert_points
+        classification = 'ALTA' if ipm >= payload.ipm_alta else 'MEDIA' if ipm >= payload.ipm_media else 'BAJA'
+        simulated.append({**r, 'pts_lluvia_simulado': rain_points,
+            'pts_alerta_simulado': alert_points, 'ipm_simulado': ipm,
+            'clasificacion_simulada': classification})
+
+    simulated.sort(key=lambda x: (-x['ipm_simulado'], -float(x['lluvia_24h_mm'] or 0), x['localidad_id']))
+    for i, row in enumerate(simulated, 1):
+        row['posicion_simulada'] = i
+
+    original_top_ids = {r['localidad_id'] for r in sorted(rows, key=lambda x: x['posicion'])[:5]}
+    simulated_top_ids = {r['localidad_id'] for r in simulated[:5]}
+    entered = sorted(simulated_top_ids - original_top_ids)
+    exited = sorted(original_top_ids - simulated_top_ids)
+    for row in simulated:
+        lid = row['localidad_id']
+        row['efecto_top'] = ('ENTRA_AL_TOP' if lid in entered else 'SALE_DEL_TOP' if lid in exited
+                             else 'SE_MANTIENE' if lid in original_top_ids else 'FUERA_DEL_TOP')
+
+    class_counts = {name: sum(1 for r in simulated if r['clasificacion_simulada'] == name)
+                    for name in ('ALTA', 'MEDIA', 'BAJA')}
+    original_class_counts = {name: sum(1 for r in rows if r['clasificacion'] == name)
+                             for name in ('ALTA', 'MEDIA', 'BAJA')}
+    changes = []
+    for row in simulated:
+        original = original_by_id[row['localidad_id']]
+        if (original['ipm'] != row['ipm_simulado'] or
+            original['clasificacion'] != row['clasificacion_simulada'] or
+            original['posicion'] != row['posicion_simulada']):
+            changes.append(row['localidad_id'])
+
+    return {
+        'scenario': scenario,
+        'evaluation_date': rows[0]['fecha_evaluacion'].isoformat() if rows[0]['fecha_evaluacion'] else None,
+        'parameters': payload.model_dump(),
+        'summary': {
+            'localidades': len(rows),
+            'top_original': len(original_top_ids),
+            'top_simulado': len(simulated_top_ids),
+            'top_entran': len(entered),
+            'top_salen': len(exited),
+            'localidades_con_cambio': len(changes),
+            'clasificacion_original': original_class_counts,
+            'clasificacion_simulada': class_counts,
+            'entran_top': [next(r['localidad'] for r in simulated if r['localidad_id'] == lid) for lid in entered],
+            'salen_top': [original_by_id[lid]['localidad'] for lid in exited]
+        },
+        'rows': simulated
+    }
 
 @app.get('/api/validation')
 def validation():
