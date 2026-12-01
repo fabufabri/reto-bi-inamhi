@@ -419,7 +419,11 @@ El repositorio es público y contiene el código de la aplicación, scripts SQL,
 
 ## 14. Video demostrativo
 
+<<<<<<< HEAD
 https://drive.google.com/file/d/1EV_0aaW5PS7hPcbDvoJnkh5bKfj3Fcwx/view?usp=sharing
+=======
+https://drive.google.com/file/d/1EV_0aaW5PS7hPcbDvoJnkh5bKfj3Fcwx/view?usp=sharing.
+>>>>>>> origin/main
 
 El video muestra el funcionamiento del dashboard, los filtros, la comparación de escenarios, el simulador y los principales resultados analíticos.
 
